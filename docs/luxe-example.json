@@ -39,6 +39,39 @@
           "icon": "mdi:solar-power"
         }
       ]
+    },
+    "kitchen": {
+      "image": "/local/luxe/kitchen-noon.webp",
+      "image_night": "/local/luxe/kitchen-night.webp",
+      "scene": {
+        "layout": "panorama",
+        "aspect_ratio": 1.7777777777777777,
+        "images": {
+          "morning": "/local/luxe/kitchen-morning.webp",
+          "noon": "/local/luxe/kitchen-noon.webp",
+          "evening": "/local/luxe/kitchen-evening.webp",
+          "night": "/local/luxe/kitchen-night.webp"
+        },
+        "overlays": [
+          {
+            "entity": "light.kitchen_ceiling",
+            "image": "/local/luxe/kitchen-ceiling.webp",
+            "brightness": true
+          },
+          {
+            "entity": "switch.kitchen_hood",
+            "image": "/local/luxe/kitchen-hood.webp"
+          }
+        ]
+      },
+      "tiles": [
+        {
+          "entity": "light.kitchen_ceiling"
+        },
+        {
+          "entity": "switch.kitchen_hood"
+        }
+      ]
     }
   }
 }

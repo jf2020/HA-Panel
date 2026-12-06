@@ -88,7 +88,9 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
         super.onSizeChanged(w, h, oldw, oldh)
         val innerH = (h - paddingTop - paddingBottom).coerceAtLeast(context.dpi(240))
         val available = (w - context.dpi(80)).coerceAtLeast(context.dpi(200))
-        val heroW = minOf((innerH * 0.88f).toInt(), available)
+        val scene = room.optJSONObject("scene")
+        val heroW = if (scene?.optString("layout") == "panorama") minOf((innerH * scene.optDouble("aspect_ratio", 16.0 / 9)).toInt(), available)
+            else minOf((innerH * 0.88f).toInt(), available)
         hero.layoutParams = hero.layoutParams.apply { width = heroW }
         // Four compact rows; keep enough width for two 48dp controls and their gap/padding.
         val tileW = ((innerH - context.dpi(8) * (TILE_ROWS - 1)) / TILE_ROWS)
@@ -158,6 +160,7 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
     }
 
     private fun buildHero() {
+        room.optJSONObject("scene")?.let { heroImage.visibility = GONE; hero.addView(LuxeSceneView(p, it), FrameLayout.LayoutParams(MATCH, MATCH)) }
         shade(hero, true)
         val top = LinearLayout(context).apply { orientation = VERTICAL; setPadding(context.dpi(22), context.dpi(20), context.dpi(22), 0) }
         top.addView(TextClock(context).apply {
@@ -188,6 +191,7 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
         hero.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         val light = room.optString("light")
         fun update() {
+            if (room.has("scene")) return
             val url = LuxeConfig.artwork(room, light.isNotEmpty() && Ha.isActive(p.state(light)), p.state("sun.sun")?.state == "below_horizon")
             Images.load(url, heroImage, context.dpi(500))
         }

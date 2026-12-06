@@ -1,0 +1,49 @@
+package io.github.chochb.hapanel
+
+import org.json.JSONObject
+
+/** Four daily backgrounds and independently composited, optionally cropped light layers. */
+object LuxeScene {
+    val phases = listOf("morning", "noon", "evening", "night")
+    fun validate(s: JSONObject) {
+        require(s.keys().asSequence().all { it in setOf("images", "overlays", "layout", "aspect_ratio") }) { "Unknown scene option" }
+        require(s.optString("layout", "fit") in setOf("fit", "panorama")) { "Invalid scene layout" }
+        require(!s.has("aspect_ratio") || s.get("aspect_ratio") is Number) { "Invalid scene aspect ratio" }
+        require(s.optDouble("aspect_ratio", 16.0 / 9).let { it.isFinite() && it in 0.5..3.0 }) { "Invalid scene aspect ratio" }
+        val images = s.getJSONObject("images")
+        require(images.keys().asSequence().toSet() == phases.toSet()) { "Four scene backgrounds are required" }
+        phases.forEach { require(images.get(it) is String && images.getString(it).isNotBlank() && LuxeConfig.imageUrl(images.getString(it))) { "Invalid scene image" } }
+        if (s.has("overlays")) {
+            val layers = s.getJSONArray("overlays"); require(layers.length() <= 12) { "Use up to 12 light layers" }
+            for (i in 0 until layers.length()) {
+                val layer = layers.getJSONObject(i)
+                require(layer.keys().asSequence().all { it in setOf("entity", "image", "x", "y", "width", "height", "brightness") }) { "Unknown overlay option" }
+                require(layer.get("entity") is String && LuxeConfig.entityId(layer.getString("entity"))) { "Invalid layer entity" }
+                require(layer.get("image") is String && layer.getString("image").isNotBlank() && LuxeConfig.imageUrl(layer.getString("image"))) { "Invalid layer image" }
+                require(!layer.has("brightness") || layer.get("brightness") is Boolean) { "Invalid layer brightness" }
+                for (key in listOf("x", "y", "width", "height")) require(!layer.has(key) || layer.get(key) is Number) { "Invalid layer bounds" }
+                val x = layer.optDouble("x", 0.0); val y = layer.optDouble("y", 0.0)
+                val w = layer.optDouble("width", 1.0); val h = layer.optDouble("height", 1.0)
+                require(listOf(x, y, w, h).all { it.isFinite() } && x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1.000001 && y + h <= 1.000001) { "Layer outside scene" }
+            }
+        }
+    }
+    /** Civil twilight and low sun use morning/evening; no wall-clock or timezone assumptions. */
+    fun phase(sun: EntityState?): String? {
+        if (sun == null || sun.state !in setOf("above_horizon", "below_horizon")) return null
+        val elevation = sun.attrs.optDouble("elevation", Double.NaN)
+        if (!elevation.isFinite()) return if (sun.state == "below_horizon") "night" else "noon"
+        return when (PhotoPhase.fromSun(elevation, sun.attrs.optBoolean("rising", true))) {
+            "twilight_am", "sunrise" -> "morning"
+            "sunset", "twilight_pm" -> "evening"
+            "night" -> "night"
+            else -> "noon"
+        }
+    }
+    fun alpha(layer: JSONObject, state: EntityState?): Float = if (state?.state != "on") 0f else {
+        if (!layer.optBoolean("brightness", true) || state.attrs.isNull("brightness")) 1f
+        else (state.attrs.optDouble("brightness", 255.0).takeIf { it.isFinite() } ?: 255.0).coerceIn(0.0, 255.0).toFloat() / 255f
+    }
+    fun images(s: JSONObject): List<String> = phases.map { s.getJSONObject("images").getString(it) } +
+        LuxeConfig.objects(s.optJSONArray("overlays")).map { it.getString("image") }
+}

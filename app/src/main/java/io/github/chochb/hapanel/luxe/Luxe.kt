@@ -23,6 +23,7 @@ object Luxe {
         artwork = buildSet {
             parsed.rooms.values.forEach { room ->
                 listOf("image", "image_on", "image_night").map { room.optString(it) }.filter { it.isNotEmpty() }.forEach(::add)
+                room.optJSONObject("scene")?.let { LuxeScene.images(it).forEach(::add) }
                 LuxeConfig.objects(room.optJSONArray("tiles")).forEach { tile ->
                     listOf("image", "image_on").map { tile.optString(it) }.filter { it.isNotEmpty() }.forEach(::add)
                 }

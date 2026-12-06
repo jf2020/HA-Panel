@@ -24,6 +24,7 @@ data class LuxeConfig(val mode: String = "classic", val dashboard: String = "", 
             room.optString("light").takeIf(::entityId)?.let(::add)
             objects(room.optJSONArray("tiles")).forEach { add(it.getString("entity")) }
             strings(room.optJSONArray("shortcuts")).forEach(::add)
+            objects(room.optJSONObject("scene")?.optJSONArray("overlays")).forEach { add(it.getString("entity")) }
         }
         if (rooms.isNotEmpty()) add("sun.sun")
     }
@@ -69,7 +70,8 @@ data class LuxeConfig(val mode: String = "classic", val dashboard: String = "", 
             rooms.keys().forEach { path ->
                 require(path.isNotBlank() && path.length <= 100 && '/' !in path && path.none { it.isISOControl() }) { "Invalid room path" }
                 val r = JSONObject(rooms.getJSONObject(path).toString())
-                keys(r, setOf("image", "image_on", "image_night", "light", "shortcuts", "tiles"))
+                keys(r, setOf("image", "image_on", "image_night", "light", "shortcuts", "tiles", "scene"))
+                if (r.has("scene")) LuxeScene.validate(r.getJSONObject("scene"))
                 for (k in listOf("image", "image_on", "image_night")) require(imageUrl(text(r, k))) { "Invalid image URL" }
                 require(text(r, "light", 255).let { it.isEmpty() || entityId(it) }) { "Invalid lighting entity" }
                 val shortcuts = array(r, "shortcuts", 4)
