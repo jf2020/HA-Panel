@@ -1,6 +1,6 @@
 # Native Luxe presentation (experimental)
 
-An opt-in native Android Views presentation inspired by the room rail, artwork and two-row tiles in [ruudmens/home-assistant-dashboard](https://github.com/ruudmens/home-assistant-dashboard). Classic remains the default. No WebView, CSS interpreter or new Gradle dependency is used.
+An opt-in native Android Views presentation inspired by the room rail, artwork and artwork tiles in [ruudmens/home-assistant-dashboard](https://github.com/ruudmens/home-assistant-dashboard). Classic remains the default. No WebView, CSS interpreter or new Gradle dependency is used.
 
 ## Configuration
 
@@ -16,7 +16,7 @@ Room artwork precedence is active-light image, then night image when the light i
 
 ## Interaction and voice
 
-The room rail changes views. The horizontal strip scrolls without triggering room swipes, and native sliders own their drag gestures. At most three configured, visible Luxe rooms are kept warm; Settings and Classic pages are not prebuilt while viewing a Luxe room. Scroll positions are retained per dashboard and room while the app is running. Lights support toggle/brightness, media supports play/pause and volume when available, weather shows temperature/humidity, and climate supports target temperature adjustment and native more-info. Hold a tile for more-info. Offline/unavailable controls give an explicit message instead of implying success.
+The room rail changes views. Tiles fill top-to-bottom in four compact rows, with additional columns scrolling horizontally. On the X2i, tiles are approximately 112 × 110 dp, about half the previous width and height; incomplete columns retain the same row heights. Labels, icons and artwork decode sizes are adapted to these smaller tiles. Sliders and media/climate buttons retain 48 dp touch targets, and long-press more-info exposes full names and details when compact labels are truncated. The horizontal strip scrolls without triggering room swipes, and native sliders own their drag gestures. At most three configured, visible Luxe rooms are kept warm; Settings and Classic pages are not prebuilt while viewing a Luxe room. Scroll positions are retained per dashboard and room while the app is running. Lights support toggle/brightness, media supports play/pause and volume when available, weather shows temperature/humidity, and climate supports target temperature adjustment and native more-info. Hold a tile for more-info. Offline/unavailable controls give an explicit message instead of implying success.
 
 The microphone button starts the existing HA Assist pipeline; wake-word recognition remains in the same native application. Status indicates listening, processing, answering, disabled or offline; pipeline errors use the existing visible notification. French, English and German labels are included. New French/German translations were automatically generated and need native-speaker review; other app languages use English fallback for new labels.
 

@@ -23,6 +23,7 @@ import org.json.JSONObject
  * Uses density-independent dimensions, bounded image decoding, and HA Panel's existing controls/actions.
  */
 class LuxePage(private val p: Panel, private val view: JSONObject, private val room: JSONObject) : LinearLayout(p.act) {
+    private companion object { const val TILE_ROWS = 4 }
     private val act = p.act
     private val path = view.optString("path")
     private val scrollKey = act.dashboardId() + "/" + path
@@ -60,11 +61,11 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
         row.addView(hero, LayoutParams(context.dpi(400), MATCH))
         buildHero()
         val tiles = LuxeConfig.tiles(view, room)
-        tiles.chunked(2).forEach { pair ->
+        tiles.chunked(TILE_ROWS).forEach { group ->
             val col = LinearLayout(context).apply { orientation = VERTICAL }
-            pair.forEachIndexed { i, cfg -> col.addView(tile(cfg), LayoutParams(MATCH, 0, 1f).apply { if (i > 0) topMargin = context.dpi(8) }) }
-            if (pair.size == 1) col.addView(View(context), LayoutParams(MATCH, 0, 1f).apply { topMargin = context.dpi(8) })
-            row.addView(col, LayoutParams(context.dpi(224), MATCH).apply { marginStart = context.dpi(8) })
+            for (i in 0 until TILE_ROWS) col.addView(group.getOrNull(i)?.let(::tile) ?: View(context),
+                LayoutParams(MATCH, 0, 1f).apply { if (i > 0) topMargin = context.dpi(8) })
+            row.addView(col, LayoutParams(context.dpi(112), MATCH).apply { marginStart = context.dpi(8) })
             tileColumns += col
         }
         post { scroller.scrollTo(Luxe.scroll[scrollKey] ?: 0, 0) }
@@ -89,7 +90,9 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
         val available = (w - context.dpi(80)).coerceAtLeast(context.dpi(200))
         val heroW = minOf((innerH * 0.88f).toInt(), available)
         hero.layoutParams = hero.layoutParams.apply { width = heroW }
-        val tileW = ((innerH - context.dpi(8)) / 2).coerceIn(context.dpi(196), context.dpi(280))
+        // Four compact rows; keep enough width for two 48dp controls and their gap/padding.
+        val tileW = ((innerH - context.dpi(8) * (TILE_ROWS - 1)) / TILE_ROWS)
+            .coerceIn(context.dpi(112), context.dpi(160))
         tileColumns.forEach { it.layoutParams = it.layoutParams.apply { width = tileW } }
     }
 
@@ -104,10 +107,10 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
         includeFontPadding = false; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
     }
 
-    private fun surface() = FrameLayout(context).apply {
-        background = roundBg(surface, context.dpf(18f))
+    private fun surface(radius: Float = 18f) = FrameLayout(context).apply {
+        background = roundBg(surface, context.dpf(radius))
         clipToOutline = true
-        foreground = RippleDrawable(ColorStateList.valueOf(0x28FFFFFF), null, roundBg(Color.WHITE, context.dpf(18f)))
+        foreground = RippleDrawable(ColorStateList.valueOf(0x28FFFFFF), null, roundBg(Color.WHITE, context.dpf(radius)))
     }
 
     private fun image(host: FrameLayout) = ImageView(context).apply {
@@ -209,20 +212,25 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
     private fun tile(cfg: JSONObject): View {
         val id = cfg.getString("entity")
         val domain = Ha.domain(id)
-        val card = surface()
+        val card = surface(12f)
         val art = image(card)
         shade(card, readable = domain == "media_player")
-        val content = LinearLayout(context).apply { orientation = VERTICAL; setPadding(context.dpi(16), context.dpi(16), context.dpi(16), context.dpi(12)) }
+        val content = LinearLayout(context).apply { orientation = VERTICAL; setPadding(context.dpi(6), context.dpi(6), context.dpi(6), context.dpi(4)) }
         card.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
         val head = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        val icon = IconView(context, 28, false)
-        head.addView(icon, LayoutParams(context.dpi(32), context.dpi(40)).apply { marginEnd = context.dpi(10) })
+        val icon = IconView(context, 18, false)
+        head.addView(icon, LayoutParams(context.dpi(20), context.dpi(24)).apply { marginEnd = context.dpi(4) })
         val texts = LinearLayout(context).apply { orientation = VERTICAL }
-        val name = label("", 17f).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
-        val state = label("", 12f, dim)
-        texts.addView(name); texts.addView(state, LayoutParams(MATCH, WRAP).apply { topMargin = context.dpi(4) })
+        val name = label("", 12f).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            if (domain in setOf("weather", "media_player", "climate")) maxLines = 1
+        }
+        val state = label("", 9.5f, dim).apply { maxLines = 1 }
+        texts.addView(name); texts.addView(state, LayoutParams(MATCH, WRAP).apply { topMargin = context.dpi(2) })
         head.addView(texts, LayoutParams(0, WRAP, 1f)); content.addView(head)
-        val detail = label("", if (domain == "weather") 46f else 27f).apply { gravity = Gravity.CENTER_VERTICAL }
+        val detail = label("", when (domain) { "weather" -> 26f; "media_player" -> 10f; else -> 20f }).apply {
+            gravity = Gravity.CENTER_VERTICAL; maxLines = 1
+        }
         content.addView(detail, LayoutParams(MATCH, 0, 1f))
         val foot = LinearLayout(context).apply { orientation = VERTICAL }
         content.addView(foot, LayoutParams(MATCH, WRAP))
@@ -239,7 +247,7 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
             val url = (if (Ha.isActive(st)) cfg.optString("image_on") else "").ifEmpty {
                 if (domain == "media_player") a.optString("entity_picture").ifEmpty { cfg.optString("image") } else cfg.optString("image")
             }
-            Images.load(url, art, context.dpi(280))
+            Images.load(url, art, context.dpi(160))
             detail.text = when {
                 unavailable -> "—"
                 domain == "weather" -> number(a, "temperature", "°")
@@ -248,7 +256,6 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
                 domain in setOf("sensor", "number", "input_number") -> "${st?.state} ${a.optString("unit_of_measurement")}"
                 else -> ""
             }
-            if (domain == "media_player") detail.textSize = 17f
             val modes = LuxeConfig.strings(a.optJSONArray("supported_color_modes"))
             val dimmable = domain == "light" && (a.has("brightness") || modes.any { it !in setOf("onoff", "unknown") }) && cfg.optBoolean("brightness", true)
             val key = "$domain:$dimmable:${a.optInt("supported_features")}:${a.optDouble("min_temp", 7.0)}:${a.optDouble("max_temp", 35.0)}"
@@ -266,10 +273,10 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
                     buttons.addView(play, LayoutParams(context.dpi(48), context.dpi(48)))
                     if (a.optInt("supported_features") and 4 != 0) buttons.addView(slider(id, controlBindings, { it?.attrs?.optDouble("volume_level", 0.0)?.toFloat() ?: 0f }) { f ->
                         p.callEntity("media_player.volume_set", id, JSONObject().put("volume_level", f))
-                    }, LayoutParams(0, context.dpi(48), 1f).apply { marginStart = context.dpi(8) })
+                    }, LayoutParams(0, context.dpi(48), 1f).apply { marginStart = context.dpi(4) })
                     foot.addView(buttons)
                 }
-                if (domain == "climate" || domain == "weather") foot.addView(label("", 12f, dim))
+                if (domain == "weather") foot.addView(label("", 10f, dim).apply { maxLines = 1 })
                 if (domain == "climate" && a.optInt("supported_features") and 1 != 0) {
                     val buttons = LinearLayout(context)
                     for (direction in listOf(-1, 1)) {
@@ -283,13 +290,12 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
                             }
                         }
                         button.contentDescription = I18n.s(if (direction < 0) R.string.luxe_cooler else R.string.luxe_warmer)
-                        buttons.addView(button, LayoutParams(0, context.dpi(48), 1f).apply { marginEnd = context.dpi(4) })
+                        buttons.addView(button, LayoutParams(0, context.dpi(48), 1f).apply { if (direction < 0) marginEnd = context.dpi(2) })
                     }
                     foot.addView(buttons)
                 }
             }
             if (domain == "weather") (foot.getChildAt(0) as? TextView)?.text = I18n.s(R.string.luxe_humidity, number(a, "humidity", " %"))
-            if (domain == "climate") (foot.getChildAt(0) as? TextView)?.text = I18n.s(R.string.luxe_current, number(a, "current_temperature", "°"))
             foot.alpha = if (unavailable) 0.4f else 1f
         }
         p.bind(id) { update() }
@@ -302,7 +308,7 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
                 allowed
             }
         })
-        listOf("image", "image_on").map { cfg.optString(it) }.filter { it.isNotEmpty() }.forEach { Images.prefetch(it, context.dpi(280)) }
+        listOf("image", "image_on").map { cfg.optString(it) }.filter { it.isNotEmpty() }.forEach { Images.prefetch(it, context.dpi(160)) }
         return card
     }
 
