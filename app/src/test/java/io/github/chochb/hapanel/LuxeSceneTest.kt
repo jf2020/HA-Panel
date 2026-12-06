@@ -53,4 +53,39 @@ class LuxeSceneTest {
         assertThrows(Exception::class.java) { LuxeScene.validate(tooMany) }
         for (ratio in listOf(true, 0.0, 5.0)) assertThrows(Exception::class.java) { LuxeScene.validate(scene().put("aspect_ratio", ratio)) }
     }
+    @Test fun imageControlsSubscribeAndRemoveDuplicateSidebarTiles() {
+        val spot = JSONObject().put("entity", "light.cabinet").put("x", .1).put("y", .3)
+        val s = scene().put("layout", "sidebar").put("hotspots", JSONArray().put(spot))
+        val tiles = listOf(JSONObject().put("entity", "light.cabinet"), JSONObject().put("entity", "sensor.energy"))
+        val config = LuxeConfig.parse(JSONObject().put("rooms", JSONObject().put("kitchen", JSONObject().put("scene", s).put("tiles", JSONArray().put(tiles[1])))))
+        assertTrue("light.cabinet" in config.entities())
+        assertEquals(listOf("sensor.energy"), LuxeScene.sidebarTiles(tiles, s).map { it.getString("entity") })
+    }
+    @Test fun controlsRejectInvalidCoordinatesUnsupportedDomainsAndDuplicates() {
+        fun spot() = JSONObject().put("entity", "switch.hood").put("x", .5).put("y", .5)
+        for (bad in listOf(spot().put("x", -0.1), spot().put("y", 1.1), spot().put("x", "0.5"),
+            spot().put("entity", "lock.front_door"), spot().put("name", true))) {
+            assertThrows(Exception::class.java) { LuxeScene.validate(scene().put("hotspots", JSONArray().put(bad))) }
+        }
+        assertThrows(Exception::class.java) { LuxeScene.validate(scene().put("hotspots", JSONArray().put(spot()).put(spot()))) }
+    }
+    @Test fun fittedCanvasKeepsImageLayersAndControlsAlignedWhenWidthChanges() {
+        val full = LuxeScene.fit(1600, 900, 16.0 / 9)
+        assertEquals(LuxeScene.Rect(0.0, 0.0, 1600.0, 900.0), full)
+        val narrow = LuxeScene.fit(800, 900, 16.0 / 9)
+        assertEquals(225.0, narrow.top, .001)
+        assertEquals(450.0, narrow.height, .001)
+        assertEquals(400.0, narrow.left + narrow.width * .5, .001)
+        assertEquals(450.0, narrow.top + narrow.height * .5, .001)
+        val wide = LuxeScene.fit(1800, 900, 16.0 / 9)
+        assertEquals(100.0, wide.left, .001)
+    }
+    @Test fun temperatureAndHumidityUseLocalizedFiniteReadings() {
+        val attrs = JSONObject().put("unit_of_measurement", "°C")
+        assertEquals("19,5 °C", LuxeReading.environment(EntityState("19.464075088501", attrs), java.util.Locale.FRENCH))
+        assertEquals("19.5 °C", LuxeReading.environment(EntityState("19.464075088501", attrs), java.util.Locale.ENGLISH))
+        assertEquals("34 %", LuxeReading.environment(EntityState("34", JSONObject().put("unit_of_measurement", "%")), java.util.Locale.FRENCH))
+        for (value in listOf("unknown", "unavailable", "NaN", "Infinity"))
+            assertEquals("—", LuxeReading.environment(EntityState(value, attrs), java.util.Locale.ENGLISH))
+    }
 }

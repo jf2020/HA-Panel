@@ -6,13 +6,25 @@ import org.json.JSONObject
 object LuxeScene {
     val phases = listOf("morning", "noon", "evening", "night")
     fun validate(s: JSONObject) {
-        require(s.keys().asSequence().all { it in setOf("images", "overlays", "layout", "aspect_ratio") }) { "Unknown scene option" }
-        require(s.optString("layout", "fit") in setOf("fit", "panorama")) { "Invalid scene layout" }
+        require(s.keys().asSequence().all { it in setOf("images", "overlays", "layout", "aspect_ratio", "hotspots") }) { "Unknown scene option" }
+        require(s.optString("layout", "fit") in setOf("fit", "panorama", "sidebar")) { "Invalid scene layout" }
         require(!s.has("aspect_ratio") || s.get("aspect_ratio") is Number) { "Invalid scene aspect ratio" }
         require(s.optDouble("aspect_ratio", 16.0 / 9).let { it.isFinite() && it in 0.5..3.0 }) { "Invalid scene aspect ratio" }
         val images = s.getJSONObject("images")
         require(images.keys().asSequence().toSet() == phases.toSet()) { "Four scene backgrounds are required" }
         phases.forEach { require(images.get(it) is String && images.getString(it).isNotBlank() && LuxeConfig.imageUrl(images.getString(it))) { "Invalid scene image" } }
+        if (s.has("hotspots")) {
+            val spots = s.getJSONArray("hotspots"); require(spots.length() <= 12) { "Use up to 12 scene controls" }
+            val entities = mutableSetOf<String>()
+            for (i in 0 until spots.length()) {
+                val spot = spots.getJSONObject(i)
+                require(spot.keys().asSequence().all { it in setOf("entity", "x", "y", "name", "icon") }) { "Unknown scene control option" }
+                val id = spot.getString("entity")
+                require(spot.get("entity") is String && LuxeConfig.entityId(id) && id.substringBefore('.') in setOf("light", "switch", "input_boolean") && entities.add(id)) { "Invalid or duplicate scene control" }
+                for (key in listOf("x", "y")) require(spot.get(key) is Number && spot.getDouble(key).let { it.isFinite() && it in 0.0..1.0 }) { "Scene control outside image" }
+                for (key in listOf("name", "icon")) if (spot.has(key)) require(spot.get(key) is String && spot.getString(key).let { it.length <= 120 && it.none(Char::isISOControl) }) { "Invalid scene control label" }
+            }
+        }
         if (s.has("overlays")) {
             val layers = s.getJSONArray("overlays"); require(layers.length() <= 12) { "Use up to 12 light layers" }
             for (i in 0 until layers.length()) {
@@ -46,4 +58,16 @@ object LuxeScene {
     }
     fun images(s: JSONObject): List<String> = phases.map { s.getJSONObject("images").getString(it) } +
         LuxeConfig.objects(s.optJSONArray("overlays")).map { it.getString("image") }
+
+    data class Rect(val left: Double, val top: Double, val width: Double, val height: Double)
+    /** One transform shared by the fitted image, cropped glow layers and touch controls. */
+    fun fit(width: Int, height: Int, ratio: Double): Rect {
+        val sw = minOf(width.toDouble(), height * ratio)
+        val sh = sw / ratio
+        return Rect((width - sw) / 2, (height - sh) / 2, sw, sh)
+    }
+    fun sidebarTiles(tiles: List<JSONObject>, scene: JSONObject): List<JSONObject> {
+        val placed = LuxeConfig.objects(scene.optJSONArray("hotspots")).map { it.getString("entity") }.toSet()
+        return tiles.filterNot { it.getString("entity") in placed }
+    }
 }

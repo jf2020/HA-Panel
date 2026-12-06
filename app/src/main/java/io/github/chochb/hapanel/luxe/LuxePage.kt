@@ -33,6 +33,9 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
     private val surface = 0xFF191D21.toInt()
     private val row = LinearLayout(context)
     private val scroller = HorizontalScrollView(context)
+    private val scene = room.optJSONObject("scene")
+    private val sidebar = scene?.optString("layout") == "sidebar"
+    private var tileRail: ScrollView? = null
     private val hero = surface()
     private val heroImage = image(hero)
     private val tileColumns = mutableListOf<LinearLayout>()
@@ -57,18 +60,31 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
             addView(row, FrameLayout.LayoutParams(WRAP, MATCH))
             setOnScrollChangeListener { _, x, _, _, _ -> Luxe.scroll[scrollKey] = x }
         }
-        addView(scroller, LayoutParams(0, MATCH, 1f))
+        if (sidebar) {
+            scroller.removeView(row)
+            addView(row, LayoutParams(0, MATCH, 1f))
+        } else addView(scroller, LayoutParams(0, MATCH, 1f))
         row.addView(hero, LayoutParams(context.dpi(400), MATCH))
         buildHero()
         val tiles = LuxeConfig.tiles(view, room)
-        tiles.chunked(TILE_ROWS).forEach { group ->
+        if (sidebar) {
+            val col = LinearLayout(context).apply { orientation = VERTICAL }
+            LuxeScene.sidebarTiles(tiles, scene!!).forEachIndexed { i, cfg ->
+                col.addView(tile(cfg), LayoutParams(MATCH, context.dpi(110)).apply { if (i > 0) topMargin = context.dpi(8) })
+            }
+            tileColumns += col
+            tileRail = ScrollView(context).apply {
+                isVerticalScrollBarEnabled = false
+                addView(col, FrameLayout.LayoutParams(MATCH, WRAP))
+            }.also { row.addView(it, LayoutParams(context.dpi(132), MATCH).apply { marginStart = context.dpi(8) }) }
+        } else tiles.chunked(TILE_ROWS).forEach { group ->
             val col = LinearLayout(context).apply { orientation = VERTICAL }
             for (i in 0 until TILE_ROWS) col.addView(group.getOrNull(i)?.let(::tile) ?: View(context),
                 LayoutParams(MATCH, 0, 1f).apply { if (i > 0) topMargin = context.dpi(8) })
             row.addView(col, LayoutParams(context.dpi(112), MATCH).apply { marginStart = context.dpi(8) })
             tileColumns += col
         }
-        post { scroller.scrollTo(Luxe.scroll[scrollKey] ?: 0, 0) }
+        if (!sidebar) post { scroller.scrollTo(Luxe.scroll[scrollKey] ?: 0, 0) }
         refreshers += {
             health.text = if (!act.connected) I18n.s(R.string.luxe_offline) else when (Voice.state) {
                 Voice.State.STREAM -> I18n.s(R.string.voice_listening)
@@ -88,14 +104,19 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
         super.onSizeChanged(w, h, oldw, oldh)
         val innerH = (h - paddingTop - paddingBottom).coerceAtLeast(context.dpi(240))
         val available = (w - context.dpi(80)).coerceAtLeast(context.dpi(200))
-        val scene = room.optJSONObject("scene")
-        val heroW = if (scene?.optString("layout") == "panorama") minOf((innerH * scene.optDouble("aspect_ratio", 16.0 / 9)).toInt(), available)
+        val heroW = if (sidebar) (available - context.dpi(140)).coerceAtLeast(context.dpi(60))
+            else if (scene?.optString("layout") == "panorama") minOf((innerH * scene.optDouble("aspect_ratio", 16.0 / 9)).toInt(), available)
             else minOf((innerH * 0.88f).toInt(), available)
         hero.layoutParams = hero.layoutParams.apply { width = heroW }
         // Four compact rows; keep enough width for two 48dp controls and their gap/padding.
         val tileW = ((innerH - context.dpi(8) * (TILE_ROWS - 1)) / TILE_ROWS)
             .coerceIn(context.dpi(112), context.dpi(160))
-        tileColumns.forEach { it.layoutParams = it.layoutParams.apply { width = tileW } }
+        if (sidebar) {
+            tileRail?.layoutParams = tileRail?.layoutParams?.apply { width = context.dpi(132) }
+            tileColumns.forEach { col -> for (i in 0 until col.childCount) col.getChildAt(i).let { tile ->
+                tile.layoutParams = tile.layoutParams.apply { height = ((innerH - context.dpi(24)) / TILE_ROWS).coerceAtLeast(context.dpi(96)) }
+            } }
+        } else tileColumns.forEach { it.layoutParams = it.layoutParams.apply { width = tileW } }
     }
 
     private fun luxeButton(icon: String, action: () -> Unit) = iconButton(context, icon, action).apply {
@@ -160,6 +181,7 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
     }
 
     private fun buildHero() {
+        if (sidebar) { buildSceneHero(); return }
         room.optJSONObject("scene")?.let { heroImage.visibility = GONE; hero.addView(LuxeSceneView(p, it), FrameLayout.LayoutParams(MATCH, MATCH)) }
         shade(hero, true)
         val top = LinearLayout(context).apply { orientation = VERTICAL; setPadding(context.dpi(22), context.dpi(20), context.dpi(22), 0) }
@@ -198,6 +220,35 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
         p.bind(light.ifEmpty { null }) { update() }
         p.bind("sun.sun") { update() }
         listOf("image", "image_on", "image_night").map { room.optString(it) }.filter { it.isNotEmpty() }.forEach { Images.prefetch(it, context.dpi(500)) }
+    }
+
+    /** Keep labels outside the photo so every light position remains visible and tappable. */
+    private fun buildSceneHero() {
+        heroImage.visibility = GONE
+        hero.addView(LuxeSceneView(p, scene!!), FrameLayout.LayoutParams(MATCH, MATCH).apply {
+            topMargin = context.dpi(32); bottomMargin = context.dpi(20)
+        })
+        val header = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dpi(10), 0, context.dpi(10), 0)
+        }
+        header.addView(TextClock(context).apply {
+            format12Hour = if (I18n.timeFormat == "24") "HH:mm" else "h:mm"
+            format24Hour = if (I18n.timeFormat == "12") "h:mm a" else "HH:mm"
+            if (I18n.timeZoneMode == "server") timeZone = I18n.serverTimeZone
+            textSize = 20f; setTextColor(ink); includeFontPadding = false
+        }, LayoutParams(WRAP, WRAP))
+        header.addView(TextClock(context).apply {
+            val pattern = android.text.format.DateFormat.getBestDateTimePattern(I18n.locale, "EEEdMMM")
+            format12Hour = pattern; format24Hour = pattern
+            if (I18n.timeZoneMode == "server") timeZone = I18n.serverTimeZone
+            textSize = 11f; setTextColor(dim); maxLines = 1
+        }, LayoutParams(0, WRAP, 1f).apply { marginStart = context.dpi(12) })
+        header.addView(label(view.optString("title"), 16f).apply { maxLines = 1 }, LayoutParams(WRAP, WRAP))
+        hero.addView(header, FrameLayout.LayoutParams(MATCH, context.dpi(32), Gravity.TOP))
+        health.textSize = 10f; health.maxLines = 1
+        health.setPadding(context.dpi(10), 0, context.dpi(10), 0); health.gravity = Gravity.CENTER_VERTICAL
+        hero.addView(health, FrameLayout.LayoutParams(MATCH, context.dpi(20), Gravity.BOTTOM))
     }
 
     private fun operate(id: String, action: () -> Unit) {
@@ -268,6 +319,7 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
             brightnessIndicator.set(brightness, lightColor)
             content.setPadding(context.dpi(6), context.dpi(6), context.dpi(if (colorLight) 16 else 6), context.dpi(4))
             val energy = LuxeEnergy.kind(id, st)
+            val environmental = domain == "sensor" && a.optString("device_class") in setOf("temperature", "humidity")
             val reading = energy?.let { LuxeEnergy.reading(it, st, I18n.locale) }
             val energyColor = if (energy == LuxeEnergy.Kind.POWER) 0xFFFFC566.toInt() else accent
             val unavailable = st == null || st.state in setOf("unavailable", "unknown") || (energy != null && reading == null)
@@ -275,12 +327,13 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
             name.maxLines = if (energy != null || domain in setOf("weather", "media_player", "climate")) 1 else 2
             state.text = when {
                 unavailable -> I18n.s(R.string.luxe_unavailable)
+                environmental -> ""
                 energy != null -> I18n.s(if (energy == LuxeEnergy.Kind.POWER) R.string.luxe_power else R.string.luxe_energy)
                 lightOn -> LuxeState.text(id, st) + " · ${kotlin.math.round(brightness * 100).toInt()}%"
                 else -> LuxeState.text(id, st)
             }
             icon.set(cfg.optString("icon").ifEmpty { Ha.icon(id, st) }, if (energy != null) energyColor else if (lightOn) lightColor else if (Ha.isActive(st)) accent else ink)
-            card.contentDescription = "${name.text}, ${reading?.text ?: state.text}"
+            card.contentDescription = "${name.text}, ${if (environmental) LuxeReading.environment(st, I18n.locale) else reading?.text ?: state.text}"
             val url = (if (Ha.isActive(st)) cfg.optString("image_on") else "").ifEmpty {
                 if (domain == "media_player") a.optString("entity_picture").ifEmpty { cfg.optString("image") } else cfg.optString("image")
             }
@@ -294,11 +347,12 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
                 domain == "weather" -> number(a, "temperature", "°")
                 domain == "climate" -> number(a, "temperature", "°")
                 domain == "media_player" -> a.optString("media_title").ifEmpty { "" }
+                environmental -> LuxeReading.environment(st, I18n.locale)
                 domain in setOf("sensor", "number", "input_number") -> "${st?.state} ${a.optString("unit_of_measurement")}"
                 else -> ""
             }
             detail.setTextColor(if (energy != null) energyColor else ink)
-            detail.textSize = if (energy != null) (if ((reading?.value?.length ?: 0) > 6) 21f else 26f)
+            detail.textSize = if (environmental) 30f else if (energy != null) (if ((reading?.value?.length ?: 0) > 6) 21f else 26f)
                 else when (domain) { "weather" -> 26f; "media_player" -> 10f; else -> 20f }
             val modes = LuxeConfig.strings(a.optJSONArray("supported_color_modes"))
             val dimmable = domain == "light" && (a.has("brightness") || modes.any { it !in setOf("onoff", "unknown") }) && cfg.optBoolean("brightness", true)

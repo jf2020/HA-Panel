@@ -44,7 +44,7 @@
       "image": "/local/luxe/kitchen-noon.webp",
       "image_night": "/local/luxe/kitchen-night.webp",
       "scene": {
-        "layout": "panorama",
+        "layout": "sidebar",
         "aspect_ratio": 1.7777777777777777,
         "images": {
           "morning": "/local/luxe/kitchen-morning.webp",
@@ -62,14 +62,38 @@
             "entity": "switch.kitchen_hood",
             "image": "/local/luxe/kitchen-hood.webp"
           }
+        ],
+        "hotspots": [
+          {
+            "entity": "light.kitchen_ceiling",
+            "x": 0.5,
+            "y": 0.15,
+            "name": "Ceiling"
+          },
+          {
+            "entity": "switch.kitchen_hood",
+            "x": 0.3,
+            "y": 0.55,
+            "name": "Hood"
+          }
         ]
       },
       "tiles": [
         {
-          "entity": "light.kitchen_ceiling"
+          "entity": "sensor.grid_power",
+          "name": "Grid"
         },
         {
-          "entity": "switch.kitchen_hood"
+          "entity": "sensor.solar_energy_today",
+          "name": "Solar today"
+        },
+        {
+          "entity": "sensor.kitchen_temperature",
+          "name": "Temperature"
+        },
+        {
+          "entity": "sensor.kitchen_humidity",
+          "name": "Humidity"
         }
       ]
     }

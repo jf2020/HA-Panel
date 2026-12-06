@@ -25,6 +25,7 @@ data class LuxeConfig(val mode: String = "classic", val dashboard: String = "", 
             objects(room.optJSONArray("tiles")).forEach { add(it.getString("entity")) }
             strings(room.optJSONArray("shortcuts")).forEach(::add)
             objects(room.optJSONObject("scene")?.optJSONArray("overlays")).forEach { add(it.getString("entity")) }
+            objects(room.optJSONObject("scene")?.optJSONArray("hotspots")).forEach { add(it.getString("entity")) }
         }
         if (rooms.isNotEmpty()) add("sun.sun")
     }
