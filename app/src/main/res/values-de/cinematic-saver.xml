@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saver_cinema_touch">Tippen zum Zurückkehren</string>
+    <string name="saver_cinema_evening">Guten Abend</string>
+    <string name="saver_cinema_day">Einen schönen Tag</string>
+    <string name="saver_cinema_now">Draußen jetzt</string>
+    <string name="saver_cinema_offline">Offline · letzter Stand</string>
+    <string name="saver_cinema_humidity">Feuchte %1$s%%</string>
+    <string name="saver_cinema_wind">Wind %1$s</string>
+    <string name="saver_cinema_five_days">Die nächsten fünf Tage</string>
+    <string name="saver_cinema_saved">Gespeicherte Vorhersage</string>
+    <string name="saver_cinema_waiting">Vorhersage nicht verfügbar</string>
+    <string name="saver_cinema_range">Maximum %1$s°, Minimum %2$s°</string>
+</resources>

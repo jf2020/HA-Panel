@@ -772,6 +772,7 @@ class MainActivity : Activity(), HaClient.Listener {
 
     override fun onReady() {
         val c = client ?: return
+        Saver.reconnected(this)
         CardPackages.refresh(this)
         c.request(JSONObject().put("type", "auth/current_user")) { ok, msg ->
             if (ok) { val uid = msg.optJSONObject("result")?.optString("id"); panels().forEach { it.userId = uid; it.tick() } }

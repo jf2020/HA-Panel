@@ -114,3 +114,7 @@ Not affiliated with Shelly / Allterco Robotics or Home Assistant. Bundled wake w
 ### Display language
 
 In the display settings, open **Appearance → Language** and choose **Automatic (Home Assistant)**, **English**, **Deutsch**, **Français**, **Nederlands**, **Español**, **Italiano** or **Polski**. The choice is saved on the display and applies immediately. Automatic follows the display user’s Home Assistant profile, falling back to the Android language when no profile language is available. Missing translations fall back to English. This changes interface text and formatting; it does not change dashboard titles, entity names, or the Assist pipeline.
+
+### Cinematic screensaver (fork)
+
+A native clock, current weather and five future daily forecasts over rotating weather and solar-phase photographs. See [setup and behavior](docs/cinematic-saver.md).

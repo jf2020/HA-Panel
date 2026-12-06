@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saver_cinema_touch">Touch to return</string>
+    <string name="saver_cinema_evening">Good evening</string>
+    <string name="saver_cinema_day">A beautiful day ahead</string>
+    <string name="saver_cinema_now">Outside now</string>
+    <string name="saver_cinema_offline">Offline · last conditions</string>
+    <string name="saver_cinema_humidity">Humidity %1$s%%</string>
+    <string name="saver_cinema_wind">Wind %1$s</string>
+    <string name="saver_cinema_five_days">The next five days</string>
+    <string name="saver_cinema_saved">Saved forecast</string>
+    <string name="saver_cinema_waiting">Forecast unavailable</string>
+    <string name="saver_cinema_range">High %1$s°, low %2$s°</string>
+</resources>

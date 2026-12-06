@@ -35,6 +35,10 @@ object Saver {
     private var act: MainActivity? = null
     private var root: FrameLayout? = null
     private var content: View? = null
+    private var cinema: CinematicSaver? = null
+    private var generation = 0
+    private var forecastPollAt = 0L
+    private fun cinematic() = cfg.optString("content") == "photos" && cfg.optString("style") == "cinematic"
     private var clockText: TextView? = null
     private var clockView: View? = null
     private var dateText: TextView? = null
@@ -182,6 +186,14 @@ object Saver {
             // ab 2.27 (HP-102): Ebene für Wetterfotos – Tageszeit-Tönung, mit „Bewegtes Wetter“ auch Regen, Schnee usw.
             if (source() == "weather") fx = WeatherFx(a, weatherFx()).also { r.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         }
+        if (cinematic()) {
+            cinema = CinematicSaver(a, cfg, use12h()).also {
+                content = it
+                r.addView(it, FrameLayout.LayoutParams(-1, -1))
+            }
+            mount(a, r, photosMode)
+            return
+        }
         // ab 2.29 (HP-110): Inhalte im Raster 3×3 (positions), Größe je Inhalt (sizes); gleiche Stelle = untereinander
         val pos = cfg.optJSONObject("positions") ?: JSONObject()
         val sizes = cfg.optJSONObject("sizes") ?: JSONObject()
@@ -290,16 +302,33 @@ object Saver {
             val g = (if (corner[0] == 't') Gravity.TOP else Gravity.BOTTOM) or (if (corner[1] == 'r') Gravity.END else Gravity.START)
             r.addView(it, FrameLayout.LayoutParams(-2, -2, g).apply { setMargins(pad, pad, pad, pad) })
         }
+        mount(a, r, photosMode)
+    }
+
+    private fun mount(a: MainActivity, r: FrameLayout, photosMode: Boolean) {
         (a.window.decorView as? ViewGroup)?.addView(r, ViewGroup.LayoutParams(-1, -1)) ?: return
         root = r
+        subscribe(a)
+        lastShift = -1L
+        tick.run()
+        val dm = a.resources.displayMetrics
+        if (photosMode) startPhotos(a, maxOf(dm.widthPixels, dm.heightPixels))
+    }
+
+    private fun subscribe(a: MainActivity) {
         // Entitäten außerhalb des Dashboards beobachten (gemeinsames Zusatz-Abo)
         // ab 2.33b2: sun.sun für die Tageszeit mit beobachten – ohne Sonnen-Entität im Dashboard war die Phase immer „Tag“
         val ids = infoRows.map { it.first } + mediaRows.map { it.id } + listOfNotNull(cfg.optString("weather").ifEmpty { null }) +
-            listOfNotNull(if (photosMode) "sun.sun" else null)
+            listOfNotNull(if (cfg.optString("content") == "photos") "sun.sun" else null)
         for (id in ids) a.client?.watch(id) { handler.post { update() } }?.takeIf { it >= 0 }?.let { watches += it }
-        lastShift = -1L
-        tick.run()
-        if (photosMode) startPhotos(a, maxOf(dm.widthPixels, dm.heightPixels))
+    }
+
+    /** HaClient discards extra subscriptions on reconnect. Reacquire the visible saver's data. */
+    fun reconnected(a: MainActivity) {
+        if (root == null) return
+        watches.clear()
+        forecastPollAt = 0L
+        subscribe(a)
     }
 
     private fun lp(top: Float) = LinearLayout.LayoutParams(-2, -2).apply { topMargin = top.toInt() }
@@ -315,6 +344,8 @@ object Saver {
     }
 
     private fun removeView() {
+        generation++
+        cinema = null; forecastPollAt = 0L
         handler.removeCallbacks(tick); handler.removeCallbacks(nextPhoto); handler.removeCallbacks(gridTick)
         val c = act?.client
         watches.forEach { c?.unsubscribe(it) }; watches.clear()
@@ -331,6 +362,21 @@ object Saver {
         clockView?.invalidate(); scrim?.invalidate()
         dateText?.text = SimpleDateFormat("EEEE, d. MMMM", I18n.locale).format(now)
         clockDateText?.let { v -> v.text = SimpleDateFormat(v.tag as String, I18n.locale).format(now) }
+        cinema?.let { view ->
+            val id = cfg.optString("weather")
+            val cached = forecasts[id]
+            view.update(cached?.second.orEmpty(), cached?.first ?: 0L)
+            if (id.isNotEmpty() && a.connected && now.time >= forecastPollAt) {
+                // Retry failed/unsupported providers at most once a minute; successful data stays cached 30 min.
+                forecastPollAt = now.time + 60_000L
+                val epoch = generation
+                daily(a, id) {
+                    if (epoch == generation && cinema === view) {
+                        forecasts[id]?.let { forecastPollAt = maxOf(forecastPollAt, it.first + 30 * 60_000L) }
+                    }
+                }
+            }
+        }
         if (!a.panelReady) return
         val p = a.panel
         cfg.optString("weather").ifEmpty { null }?.let { id ->
@@ -366,8 +412,10 @@ object Saver {
         if (minute != lastShift) {
             lastShift = minute
             val d = a.resources.displayMetrics.density * 12
-            content?.translationX = ((minute * 7) % 5 - 2) * d / 2
-            content?.translationY = ((minute * 3) % 5 - 2) * d / 2
+            val x = ((minute * 7) % 5 - 2) * d / 2
+            val y = ((minute * 3) % 5 - 2) * d / 2
+            if (cinema != null) cinema?.shift(x, y)
+            else { content?.translationX = x; content?.translationY = y }
         }
     }
 
@@ -472,6 +520,7 @@ object Saver {
 
     /** ab 2.27 (HP-102): freie Wetterfotos aus dem Repository (weather/index.json), je Zustand; Openverse nur als Ersatz */
     private const val WX_REPO = "https://raw.githubusercontent.com/chochb/HA-Panel/main/weather/"
+    fun isWeatherArtwork(url: String) = url.startsWith(WX_REPO + "photo/")
     private const val TEST_MS = 120_000L
     private var wxIndex: JSONObject? = null
     private var wxIndexAt = 0L
@@ -587,11 +636,11 @@ object Saver {
 
     /** gewähltes Foto je Platz (now/day) und Suchbegriff: bleibt, bis sich das Wetter ändert */
     private val wxChosen = HashMap<String, Pair<String, String>>()
-    private var forecast: Pair<Long, List<JSONObject>>? = null
+    private val forecasts = HashMap<String, Pair<Long, List<JSONObject>>>()
 
     /** Tagesvorhersage (weather.get_forecasts, daily), 30 min zwischengespeichert. */
     private fun daily(a: MainActivity, id: String, cb: (List<JSONObject>) -> Unit) {
-        forecast?.let { if (System.currentTimeMillis() - it.first < 30 * 60_000L) { cb(it.second); return } }
+        forecasts[id]?.let { if (System.currentTimeMillis() - it.first < 30 * 60_000L) { cb(it.second); return } }
         val c = a.client ?: run { cb(emptyList()); return }
         val req = JSONObject().put("type", "call_service").put("domain", "weather").put("service", "get_forecasts")
             .put("service_data", JSONObject().put("type", "daily")).put("target", JSONObject().put("entity_id", id)).put("return_response", true)
@@ -599,7 +648,7 @@ object Saver {
                 val arr = if (ok) msg.optJSONObject("result")?.optJSONObject("response")?.optJSONObject(id)?.optJSONArray("forecast") else null
                 val list = (0 until (arr?.length() ?: 0)).mapNotNull { arr!!.optJSONObject(it) }
                 if (!ok) AppLog.add("Wettervorhersage: ${msg.optJSONObject("error")?.optString("message")}")
-                handler.post { if (list.isNotEmpty()) forecast = System.currentTimeMillis() to list; cb(list) }
+                handler.post { if (list.isNotEmpty()) forecasts[id] = System.currentTimeMillis() to list; cb(list) }
             } < 0) cb(emptyList())
     }
 
@@ -677,6 +726,7 @@ object Saver {
         handler.removeCallbacks(nextPhoto)
         val a = act ?: return
         val iv = photo ?: return
+        val epoch = generation
         if (photos.isEmpty()) return
         // ab 2.30: Bildentitäten im Wechsel – bis „Wechsel nach“ abgelaufen ist, nur ein neues Standbild derselben Entität
         val ents = source() == "entities"
@@ -709,14 +759,21 @@ object Saver {
             else if (timer && watch) minOf(every, 60_000L) else if (timer) every else 60_000L
         val dynamic = item.startsWith("ent:")
         fun load(url: String) {
+            if (epoch != generation) return
             val next = photoNext ?: return
             next.tag = null
             // gleiche URL (z. B. Webcam-Bild) bei jedem Wechsel neu laden
-            val u = if ((photos.size == 1 || dynamic) && !url.contains("authSig")) url + (if (url.contains('?')) "&" else "?") + "_t=${System.currentTimeMillis() / 1000}" else url
+            val staticWeather = cinematic() && source() == "weather"
+            val u = if (!staticWeather && (photos.size == 1 || dynamic) && !url.contains("authSig")) url + (if (url.contains('?')) "&" else "?") + "_t=${System.currentTimeMillis() / 1000}" else url
             // ab 2.27b8: gleiches Bild (Wetter unverändert) nicht neu laden
             if (url == shownUrl && !dynamic && photos.size > 0 && (photo?.alpha ?: 0f) > 0f) { if (mode != "off") handler.postDelayed(nextPhoto, interval); return }
-            Images.load(u, next, size, useCache = false) { ok ->
-                if (!ok) { AppLog.add("Bildschirmschoner: Bild nicht ladbar"); if (mode == "off") handler.postDelayed(nextPhoto, 30_000L); return@load }
+            Images.load(u, next, size, useCache = staticWeather) { ok ->
+                if (epoch != generation) return@load
+                if (!ok) {
+                    AppLog.add("Bildschirmschoner: Bild nicht ladbar")
+                    handler.removeCallbacks(nextPhoto); handler.postDelayed(nextPhoto, 30_000L)
+                    return@load
+                }
                 shownUrl = url
                 scrim?.measure(next)
                 // ab 2.20: weich überblenden, danach tauschen die Ebenen die Rollen; ab 2.27b8 Übergang und Dauer wählbar
@@ -777,12 +834,12 @@ object Saver {
                 fx?.let { f -> f.night = night; f.phase = if (night) "night" else phase; f.cond = cond ?: "cloudy" }
                 // Fotos je Tageszeit: zuerst „zustand@phase“ (z. B. rainy@night), nachts sunny/partlycloudy → clear-night; sonst Tagfoto mit Tönung
                 val ph = if (night) "night" else phase
-                val keys = buildList {
+                val keys = if (cinematic()) SaverForecast.photoKeys(cond.orEmpty(), ph) else buildList {
                     if (ph != "day") add("$cond@$ph")
                     if (ph == "night" && (cond == "sunny" || cond == "partlycloudy")) add("clear-night")
                     if (ph != "day" && cond != "clear-night") add("any@$ph")
                 }
-                fun repoList(cb: (List<String>) -> Unit) = repoPhotos(keys + listOfNotNull(cond)) { k, rl ->
+                fun repoList(cb: (List<String>) -> Unit) = repoPhotos(if (cinematic()) keys else keys + listOfNotNull(cond)) { k, rl ->
                     fx?.photoMatchesPhase = ph == "day" || (k != null && (k != cond || cond == "clear-night"))
                     cb(rl.shuffled())
                 }
@@ -796,7 +853,7 @@ object Saver {
                     if (list.isEmpty()) { handler.postDelayed(nextPhoto, 60_000L); return@wxList }
                     val prev = wxChosen[slot]
                     // gleiches Wetter → gleiches Foto; jetzt und Vorhersage mit gleichem Wetter → verschiedene Fotos
-                    val url = if (forceNew) list.filter { u -> u != prev?.second && wxChosen.values.none { it.second == u } }.randomOrNull() ?: list.random()
+                    val url = if (forceNew || (cinematic() && changeTimer())) list.filter { u -> u != prev?.second && u != shownUrl }.randomOrNull() ?: list.random()
                         else if (prev != null && prev.first == "$query@$fp" && list.contains(prev.second)) prev.second
                         else list.firstOrNull { u -> wxChosen.values.none { it.second == u } } ?: list.first()
                     forceNew = false

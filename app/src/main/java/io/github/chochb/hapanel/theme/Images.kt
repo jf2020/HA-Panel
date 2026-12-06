@@ -107,7 +107,7 @@ object Images {
         inflight[k]?.let { if (useCache) { it += cb; return } }
         val req = try {
             Request.Builder().url(full).apply {
-                if (useCache && Luxe.isArtwork(url)) tag(StaticArtwork::class.java, StaticArtwork)
+                if (useCache && (Luxe.isArtwork(url) || Saver.isWeatherArtwork(url))) tag(StaticArtwork::class.java, StaticArtwork)
                 if (ownHost(full) && !url.contains("token=") && !url.contains("authSig=")) header("Authorization", "Bearer $token") }.build()
         } catch (e: IllegalArgumentException) {
             Log.w(HaClient.TAG, "Bildadresse ungültig: $url"); cb(null); return

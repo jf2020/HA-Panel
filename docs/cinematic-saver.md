@@ -1,0 +1,15 @@
+# Cinematic weather screensaver
+
+In the companion integration select **Screen → Screensaver → Photos with clock → Photo style → Cinematic**. Select a `weather.*` entity with daily forecasts. The native composition shows a large localized clock and date, current temperature/conditions/humidity/wind, and tomorrow through five calendar days ahead with high/low temperatures and precipitation. French, English and German labels are included; new translations were generated automatically and welcome review.
+
+Suggested settings: weather photos from HA-Panel, 60-second rotation, weather and sun-phase triggers, a 2.2-second crossfade, forecast photo off and moving weather off. Backgrounds then match current outdoor conditions and solar elevation rather than fixed clock hours. Rain retains wet imagery at dawn/dusk, and night fallbacks never use sunlit landscapes. The timer selects a different available photograph even if conditions remain unchanged. Images are the existing credited public-domain weather collection in `weather/CREDITS.md`.
+
+The layout uses native text, vector weather icons and translucent gradients; there is no WebView or real-time blur. It scales from a 960×480 landscape canvas, with five fixed cards and room for burn-in shifts. The landscape wall display is the intended target. The touch-to-wake behavior and Assist service remain unchanged.
+
+Daily forecasts are cached per weather entity for 30 minutes; failed requests retry no more than once per minute while visible. Dates follow the Android device time zone. Missing future days and invalid values appear as dashes; data is never invented from a different day. Disconnected or older-than-90-minute forecasts are marked as saved. Cache is in memory; restarting offline may show placeholders. Static weather photographs use bounded memory/disk artwork caching; camera frames retain their refresh behavior. Closing/reconfiguring the saver guards pending image callbacks, and HA reconnect reacquires weather and sun subscriptions.
+
+Classic remains the default and can be restored immediately. Earlier apps ignore the new `style` setting and use their classic photo layout. Clock decoration, entity/media rows and free placement are classic-only; cinematic has a fixed clock, full date and forecast composition.
+
+Validation: JVM tests cover local-date boundaries, year rollover, missing days, invalid numbers, localized decimals, wet twilight and night photo fallback. Verify composition, image rotation, touch wake and live weather on the target display after deploying.
+
+On-device validation: installed on an Android 11 Shelly X2i at 1440×720. Checked the real nighttime composition, automatic rotation to a different image, temporary daytime and rain photo previews, five future dates/values against the HA daily forecast, and touch return to the Kitchen dashboard. Photo test overrides were cleared afterward. Voice remained configured with its existing wake word; acoustic recognition was not retested for this visual change.
