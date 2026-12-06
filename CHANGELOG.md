@@ -5,6 +5,7 @@ Per-card details: [changes.json](changes.json). Integration changes:
 
 ## Native Luxe branch (unreleased)
 
+- Improve colour-light tiles with a slim brightness indicator and an overlay matching the current colour. Long press opens native colour wheel, brightness, white-channel/temperature controls and presets together, including RGBW and RGBWW support.
 - Add native power and energy tiles with localized readings, automatic unit scaling, a six-hour power trend and reset-aware hourly energy bars. Existing sensor tiles are recognized automatically; no integration schema change is required.
 - Fix native more-info history falling back to recorded readings when a counter's statistics contain no averages.
 - Add English, French and German energy labels. French and German translations were generated automatically and need native-speaker review.

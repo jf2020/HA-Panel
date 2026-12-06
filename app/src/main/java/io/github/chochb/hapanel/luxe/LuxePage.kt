@@ -215,6 +215,8 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
         val card = surface(12f)
         val art = image(card)
         shade(card, readable = domain == "media_player")
+        val colorOverlay = View(context).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; visibility = GONE }
+        card.addView(colorOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         val content = LinearLayout(context).apply { orientation = VERTICAL; setPadding(context.dpi(6), context.dpi(6), context.dpi(6), context.dpi(4)) }
         card.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
         val head = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -234,11 +236,33 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
         content.addView(detail, LayoutParams(MATCH, 0, 1f))
         val foot = LinearLayout(context).apply { orientation = VERTICAL }
         content.addView(foot, LayoutParams(MATCH, WRAP))
+        val brightnessIndicator = LuxeBrightnessIndicator(context).apply { visibility = GONE }
+        card.addView(brightnessIndicator, FrameLayout.LayoutParams(context.dpi(4), context.dpi(48), Gravity.END or Gravity.BOTTOM).apply {
+            marginEnd = context.dpi(7); bottomMargin = context.dpi(8)
+        })
         var controlsKey = ""
+        var overlayKey: Pair<Int, Int>? = null
         val controlBindings = mutableListOf<() -> Unit>()
         fun update() {
             val st = p.state(id)
             val a = st?.attrs ?: JSONObject()
+            val colorLight = LuxeLight.supports(id, st)
+            val lightColor = LuxeLight.rgb(a)
+            val brightness = LuxeLight.brightness(st)
+            val lightOn = colorLight && st?.state == "on"
+            colorOverlay.visibility = if (lightOn) VISIBLE else GONE
+            if (lightOn) {
+                val opacity = (45 + brightness * 60).toInt()
+                val key = lightColor to opacity
+                if (key != overlayKey) {
+                    overlayKey = key
+                    colorOverlay.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        intArrayOf((lightColor and 0xFFFFFF) or (20 shl 24), (lightColor and 0xFFFFFF) or (opacity shl 24)))
+                }
+            }
+            brightnessIndicator.visibility = if (colorLight && cfg.optBoolean("brightness", true)) VISIBLE else GONE
+            brightnessIndicator.set(brightness, lightColor)
+            content.setPadding(context.dpi(6), context.dpi(6), context.dpi(if (colorLight) 16 else 6), context.dpi(4))
             val energy = LuxeEnergy.kind(id, st)
             val reading = energy?.let { LuxeEnergy.reading(it, st, I18n.locale) }
             val energyColor = if (energy == LuxeEnergy.Kind.POWER) 0xFFFFC566.toInt() else accent
@@ -248,9 +272,10 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
             state.text = when {
                 unavailable -> I18n.s(R.string.luxe_unavailable)
                 energy != null -> I18n.s(if (energy == LuxeEnergy.Kind.POWER) R.string.luxe_power else R.string.luxe_energy)
+                lightOn -> LuxeState.text(id, st) + " · ${kotlin.math.round(brightness * 100).toInt()}%"
                 else -> LuxeState.text(id, st)
             }
-            icon.set(cfg.optString("icon").ifEmpty { Ha.icon(id, st) }, if (energy != null) energyColor else if (Ha.isActive(st)) accent else ink)
+            icon.set(cfg.optString("icon").ifEmpty { Ha.icon(id, st) }, if (energy != null) energyColor else if (lightOn) lightColor else if (Ha.isActive(st)) accent else ink)
             card.contentDescription = "${name.text}, ${reading?.text ?: state.text}"
             val url = (if (Ha.isActive(st)) cfg.optString("image_on") else "").ifEmpty {
                 if (domain == "media_player") a.optString("entity_picture").ifEmpty { cfg.optString("image") } else cfg.optString("image")
@@ -273,7 +298,7 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
                 else when (domain) { "weather" -> 26f; "media_player" -> 10f; else -> 20f }
             val modes = LuxeConfig.strings(a.optJSONArray("supported_color_modes"))
             val dimmable = domain == "light" && (a.has("brightness") || modes.any { it !in setOf("onoff", "unknown") }) && cfg.optBoolean("brightness", true)
-            val key = "$domain:$energy:$dimmable:${a.optInt("supported_features")}:${a.optDouble("min_temp", 7.0)}:${a.optDouble("max_temp", 35.0)}"
+            val key = "$domain:$energy:$dimmable:$colorLight:${a.optInt("supported_features")}:${a.optDouble("min_temp", 7.0)}:${a.optDouble("max_temp", 35.0)}"
             if (key != controlsKey) {
                 controlsKey = key; controlBindings.forEach { it() }; controlBindings.clear(); foot.removeAllViews()
                 if (energy != null) {
@@ -284,7 +309,7 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
                     }, LayoutParams(MATCH, context.dpi(18)))
                     foot.addView(caption, LayoutParams(MATCH, context.dpi(12)))
                 }
-                if (dimmable) foot.addView(slider(id, controlBindings, { s -> if (s?.state == "on") (s.attrs.optInt("brightness", 255) / 255f) else 0f }) { f ->
+                if (dimmable && !colorLight) foot.addView(slider(id, controlBindings, { s -> if (s?.state == "on") (s.attrs.optInt("brightness", 255) / 255f) else 0f }) { f ->
                     if (f <= 0) p.callEntity("light.turn_off", id)
                     else p.callEntity("light.turn_on", id, JSONObject().put("brightness_pct", (f * 100).toInt()))
                 }, LayoutParams(MATCH, context.dpi(48)))
@@ -330,7 +355,7 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
                 operate(id) { allowed = true }
                 allowed
             }
-        })
+        }, onHold = { LuxeLightDialog.show(p, id) })
         listOf("image", "image_on").map { cfg.optString(it) }.filter { it.isNotEmpty() }.forEach { Images.prefetch(it, context.dpi(160)) }
         return card
     }

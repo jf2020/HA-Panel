@@ -130,7 +130,7 @@ class Slider(ctx: Context, private val onCommit: (Float) -> Unit) : View(ctx) {
         }
         if (showPercent) {
             pLabel.color = textColor
-            c.drawText("${(frac * 100).toInt()}%", width / 2f, height / 2f - (pLabel.ascent() + pLabel.descent()) / 2f, pLabel)
+            c.drawText("${kotlin.math.round(frac * 100).toInt()}%", width / 2f, height / 2f - (pLabel.ascent() + pLabel.descent()) / 2f, pLabel)
         }
     }
 
@@ -164,7 +164,7 @@ class Slider(ctx: Context, private val onCommit: (Float) -> Unit) : View(ctx) {
  */
 @SuppressLint("ClickableViewAccessibility")
 fun attachActions(v: View, p: Panel, card: JSONObject, entity: String?, defTap: String, prefix: String = "", defHold: String = "more-info",
-                  onTap: (() -> Unit)? = null, canRun: ((JSONObject?, String) -> Boolean)? = null) {
+                  onTap: (() -> Unit)? = null, canRun: ((JSONObject?, String) -> Boolean)? = null, onHold: (() -> Unit)? = null) {
     fun run(action: JSONObject?, fallback: String) { if (canRun?.invoke(action, fallback) != false) p.run(action, entity, fallback) }
     val tap = card.optJSONObject(prefix + "tap_action")
     // onTap: eigenes Standard-Tippen (z. B. Auswahlliste), nur ohne konfigurierte tap_action
@@ -187,7 +187,7 @@ fun attachActions(v: View, p: Panel, card: JSONObject, entity: String?, defTap: 
             return true
         }
         override fun onLongPress(e: MotionEvent) {
-            run(hold, defHold)
+            if (onHold != null && hold == null) onHold() else run(hold, defHold)
         }
     })
     v.isClickable = true

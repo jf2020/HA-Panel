@@ -47,4 +47,19 @@
     <string name="luxe_no_history">No history</string>
     <string name="luxe_power_history">6 h · average</string>
     <string name="luxe_energy_history">24 h · hourly</string>
+    <string name="luxe_light_power">Toggle light</string>
+    <string name="luxe_light_details">More details</string>
+    <string name="luxe_close">Close</string>
+    <string name="luxe_light_color">Colour wheel</string>
+    <string name="luxe_light_brightness">Brightness</string>
+    <string name="luxe_light_white">White</string>
+    <string name="luxe_light_temperature">White temperature</string>
+    <string name="luxe_light_presets">Presets</string>
+    <string name="luxe_light_warm">Warm white</string>
+    <string name="luxe_light_daylight">Daylight</string>
+    <string name="luxe_light_cool">Cool white</string>
+    <string name="luxe_light_red">Red</string>
+    <string name="luxe_light_green">Green</string>
+    <string name="luxe_light_blue">Blue</string>
+    <string name="luxe_light_purple">Purple</string>
 </resources>

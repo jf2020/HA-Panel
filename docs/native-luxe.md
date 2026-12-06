@@ -30,6 +30,12 @@ The large number is always the sensor's current reading. For today's solar produ
 
 The native detail view shows recorded counter readings when averages are unavailable; a daily counter's midnight reset is visible there. This differs from the tile's hourly energy-change bars.
 
+## Colour light tiles
+
+Lights advertising RGBWW, RGBW, RGB, HS or XY colour capabilities use a slim, read-only brightness strip at the right edge instead of the large tile slider. While on, their artwork has an overlay in the current light colour, including tunable-white temperature and white-channel mixtures. Off/unavailable lights have no colour overlay. A tap retains the configured action (toggle by default); a long press opens native colour controls. Explicit dashboard hold actions are still respected.
+
+The landscape control panel shows a colour wheel, brightness slider, supported white controls and built-in colour/white presets together. The temperature range comes from the entity. RGBWW-only lights use their cold/warm white channels; RGBW lights expose a white-channel level that preserves the RGB channels. Brightness can be set to zero to turn off. The information button opens the existing more-info panel for additional details/effects. These controls use the same Home Assistant connection; no WebView, schema change or integration update is required. New labels are included in English, French and German; French/German translations are automatic and need native-speaker review.
+
 ## Validation and rollout
 
 Run Android `./gradlew testDebugUnitTest assembleDebug`. On the integration, run `python -m pytest -q` and `node --test tests/frontend-i18n.test.mjs`. Pure presentation tests run without Home Assistant; tests requiring the Home Assistant package are skipped when it is absent.

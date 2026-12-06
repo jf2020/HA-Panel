@@ -47,4 +47,19 @@
     <string name="luxe_no_history">Sans historique</string>
     <string name="luxe_power_history">6 h · moyenne</string>
     <string name="luxe_energy_history">24 h · par heure</string>
+    <string name="luxe_light_power">Allumer ou éteindre</string>
+    <string name="luxe_light_details">Plus de détails</string>
+    <string name="luxe_close">Fermer</string>
+    <string name="luxe_light_color">Roue des couleurs</string>
+    <string name="luxe_light_brightness">Luminosité</string>
+    <string name="luxe_light_white">Blanc</string>
+    <string name="luxe_light_temperature">Température du blanc</string>
+    <string name="luxe_light_presets">Préréglages</string>
+    <string name="luxe_light_warm">Blanc chaud</string>
+    <string name="luxe_light_daylight">Lumière du jour</string>
+    <string name="luxe_light_cool">Blanc froid</string>
+    <string name="luxe_light_red">Rouge</string>
+    <string name="luxe_light_green">Vert</string>
+    <string name="luxe_light_blue">Bleu</string>
+    <string name="luxe_light_purple">Violet</string>
 </resources>
