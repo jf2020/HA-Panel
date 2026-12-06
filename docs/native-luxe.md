@@ -20,6 +20,16 @@ The room rail changes views. Tiles fill top-to-bottom in four compact rows, with
 
 The microphone button starts the existing HA Assist pipeline; wake-word recognition remains in the same native application. Status indicates listening, processing, answering, disabled or offline; pipeline errors use the existing visible notification. French, English and German labels are included. New French/German translations were automatically generated and need native-speaker review; other app languages use English fallback for new labels.
 
+## Power and energy tiles
+
+Add a sensor through the existing tile editor. Sensors with `device_class: power` or `energy` automatically receive a compact numeric tile; sensors without a device class are also recognized by W/kW/MW/mW or Wh/kWh/MWh units. Power is amber and energy is turquoise. Values update with the entity state, use the selected language's number formatting, and scale electrical units for readability. Zero and negative values remain valid; unavailable or invalid readings display an em dash. Tap or hold for native more-info.
+
+Power tiles show a six-hour trend of five-minute recorder averages. Energy tiles show 24 hours of hourly changes from Home Assistant's reset-aware statistics, so a daily meter resetting at midnight does not create a negative spike. History refreshes every five minutes while attached, uses the shared cache, and stops refreshing when the room is detached. Sensors without recorder statistics still show their live reading with a “No history” caption.
+
+The large number is always the sensor's current reading. For today's solar production, choose a measured daily energy sensor; a lifetime meter is not converted into a daily total. Label grid import separately from household consumption, which may also include solar or battery power. No new configuration fields or integration update are needed.
+
+The native detail view shows recorded counter readings when averages are unavailable; a daily counter's midnight reset is visible there. This differs from the tile's hourly energy-change bars.
+
 ## Validation and rollout
 
 Run Android `./gradlew testDebugUnitTest assembleDebug`. On the integration, run `python -m pytest -q` and `node --test tests/frontend-i18n.test.mjs`. Pure presentation tests run without Home Assistant; tests requiring the Home Assistant package are skipped when it is absent.

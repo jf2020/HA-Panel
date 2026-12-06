@@ -239,28 +239,51 @@ class LuxePage(private val p: Panel, private val view: JSONObject, private val r
         fun update() {
             val st = p.state(id)
             val a = st?.attrs ?: JSONObject()
-            val unavailable = st == null || st.state in setOf("unavailable", "unknown")
+            val energy = LuxeEnergy.kind(id, st)
+            val reading = energy?.let { LuxeEnergy.reading(it, st, I18n.locale) }
+            val energyColor = if (energy == LuxeEnergy.Kind.POWER) 0xFFFFC566.toInt() else accent
+            val unavailable = st == null || st.state in setOf("unavailable", "unknown") || (energy != null && reading == null)
             name.text = cfg.optString("name").ifEmpty { Ha.friendly(st, id) }
-            state.text = if (unavailable) I18n.s(R.string.luxe_unavailable) else LuxeState.text(id, st)
-            icon.set(cfg.optString("icon").ifEmpty { Ha.icon(id, st) }, if (Ha.isActive(st)) accent else ink)
-            card.contentDescription = "${name.text}, ${state.text}"
+            name.maxLines = if (energy != null || domain in setOf("weather", "media_player", "climate")) 1 else 2
+            state.text = when {
+                unavailable -> I18n.s(R.string.luxe_unavailable)
+                energy != null -> I18n.s(if (energy == LuxeEnergy.Kind.POWER) R.string.luxe_power else R.string.luxe_energy)
+                else -> LuxeState.text(id, st)
+            }
+            icon.set(cfg.optString("icon").ifEmpty { Ha.icon(id, st) }, if (energy != null) energyColor else if (Ha.isActive(st)) accent else ink)
+            card.contentDescription = "${name.text}, ${reading?.text ?: state.text}"
             val url = (if (Ha.isActive(st)) cfg.optString("image_on") else "").ifEmpty {
                 if (domain == "media_player") a.optString("entity_picture").ifEmpty { cfg.optString("image") } else cfg.optString("image")
             }
             Images.load(url, art, context.dpi(160))
             detail.text = when {
                 unavailable -> "—"
+                energy != null -> android.text.SpannableString(reading!!.text).apply {
+                    if (reading.unit.isNotEmpty()) setSpan(android.text.style.RelativeSizeSpan(0.5f),
+                        reading.value.length + 1, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
                 domain == "weather" -> number(a, "temperature", "°")
                 domain == "climate" -> number(a, "temperature", "°")
                 domain == "media_player" -> a.optString("media_title").ifEmpty { "" }
                 domain in setOf("sensor", "number", "input_number") -> "${st?.state} ${a.optString("unit_of_measurement")}"
                 else -> ""
             }
+            detail.setTextColor(if (energy != null) energyColor else ink)
+            detail.textSize = if (energy != null) (if ((reading?.value?.length ?: 0) > 6) 21f else 26f)
+                else when (domain) { "weather" -> 26f; "media_player" -> 10f; else -> 20f }
             val modes = LuxeConfig.strings(a.optJSONArray("supported_color_modes"))
             val dimmable = domain == "light" && (a.has("brightness") || modes.any { it !in setOf("onoff", "unknown") }) && cfg.optBoolean("brightness", true)
-            val key = "$domain:$dimmable:${a.optInt("supported_features")}:${a.optDouble("min_temp", 7.0)}:${a.optDouble("max_temp", 35.0)}"
+            val key = "$domain:$energy:$dimmable:${a.optInt("supported_features")}:${a.optDouble("min_temp", 7.0)}:${a.optDouble("max_temp", 35.0)}"
             if (key != controlsKey) {
                 controlsKey = key; controlBindings.forEach { it() }; controlBindings.clear(); foot.removeAllViews()
+                if (energy != null) {
+                    val caption = label(I18n.s(R.string.history_loading), 8.5f, dim).apply { maxLines = 1 }
+                    foot.addView(LuxeEnergyGraph(p, id, energy, energyColor) { available ->
+                        caption.text = I18n.s(if (!available) R.string.luxe_no_history else
+                            if (energy == LuxeEnergy.Kind.POWER) R.string.luxe_power_history else R.string.luxe_energy_history)
+                    }, LayoutParams(MATCH, context.dpi(18)))
+                    foot.addView(caption, LayoutParams(MATCH, context.dpi(12)))
+                }
                 if (dimmable) foot.addView(slider(id, controlBindings, { s -> if (s?.state == "on") (s.attrs.optInt("brightness", 255) / 255f) else 0f }) { f ->
                     if (f <= 0) p.callEntity("light.turn_off", id)
                     else p.callEntity("light.turn_on", id, JSONObject().put("brightness_pct", (f * 100).toInt()))

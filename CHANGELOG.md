@@ -3,6 +3,12 @@
 Per-card details: [changes.json](changes.json). Integration changes:
 [HA-Panel-Integration › CHANGELOG](https://github.com/chochb/HA-Panel-Integration/blob/main/CHANGELOG.md).
 
+## Native Luxe branch (unreleased)
+
+- Add native power and energy tiles with localized readings, automatic unit scaling, a six-hour power trend and reset-aware hourly energy bars. Existing sensor tiles are recognized automatically; no integration schema change is required.
+- Fix native more-info history falling back to recorded readings when a counter's statistics contain no averages.
+- Add English, French and German energy labels. French and German translations were generated automatically and need native-speaker review.
+
 ## 2.33 (2026-12-05)
 
 Stable release of 2.33b1–2.33b3 (needs integration 1.2.0):

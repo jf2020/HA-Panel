@@ -98,6 +98,8 @@ class HistoryChart(private val p: Panel, private val id: String) : View(p.act) {
                     val mean = o.optDouble("mean", Double.NaN); if (mean.isNaN()) continue
                     list += doubleArrayOf(o.optDouble("start"), mean, o.optDouble("min", mean), o.optDouble("max", mean))
                 }
+                // Total / total_increasing counters have statistics but no mean: show their recorded readings.
+                if (list.isEmpty()) { mode = if (unit.isNotEmpty()) Mode.LINE else Mode.TIMELINE; post { load() }; return@request }
                 post { pts.clear(); pts.addAll(list); loaded = true; requestLayout(); invalidate() }
             }
             return

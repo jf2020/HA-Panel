@@ -42,4 +42,9 @@
     <string name="luxe_state_heat_cool">Heizen / Kühlen</string>
     <string name="luxe_state_dry">Entfeuchten</string>
     <string name="luxe_state_fan_only">Nur Lüfter</string>
+    <string name="luxe_power">Leistung jetzt</string>
+    <string name="luxe_energy">Energiestand</string>
+    <string name="luxe_no_history">Kein Verlauf</string>
+    <string name="luxe_power_history">6 h · Mittelwert</string>
+    <string name="luxe_energy_history">24 h · stündlich</string>
 </resources>

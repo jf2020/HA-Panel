@@ -27,6 +27,16 @@
         },
         {
           "entity": "climate.living_room"
+        },
+        {
+          "entity": "sensor.grid_power",
+          "name": "Grid import",
+          "icon": "mdi:transmission-tower"
+        },
+        {
+          "entity": "sensor.solar_energy_today",
+          "name": "Solar today",
+          "icon": "mdi:solar-power"
         }
       ]
     }
