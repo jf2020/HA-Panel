@@ -6,13 +6,24 @@ import org.json.JSONObject
 object LuxeScene {
     val phases = listOf("morning", "noon", "evening", "night")
     fun validate(s: JSONObject) {
-        require(s.keys().asSequence().all { it in setOf("images", "overlays", "layout", "aspect_ratio", "hotspots") }) { "Unknown scene option" }
+        require(s.keys().asSequence().all { it in setOf("images", "overlays", "layout", "aspect_ratio", "hotspots", "buttons") }) { "Unknown scene option" }
         require(s.optString("layout", "fit") in setOf("fit", "panorama", "sidebar")) { "Invalid scene layout" }
         require(!s.has("aspect_ratio") || s.get("aspect_ratio") is Number) { "Invalid scene aspect ratio" }
         require(s.optDouble("aspect_ratio", 16.0 / 9).let { it.isFinite() && it in 0.5..3.0 }) { "Invalid scene aspect ratio" }
         val images = s.getJSONObject("images")
         require(images.keys().asSequence().toSet() == phases.toSet()) { "Four scene backgrounds are required" }
         phases.forEach { require(images.get(it) is String && images.getString(it).isNotBlank() && LuxeConfig.imageUrl(images.getString(it))) { "Invalid scene image" } }
+        if (s.has("buttons")) {
+            val buttons = s.getJSONArray("buttons"); require(buttons.length() <= 4) { "Use up to four scene buttons" }
+            val entities = mutableSetOf<String>()
+            for (i in 0 until buttons.length()) {
+                val button = buttons.getJSONObject(i)
+                require(button.keys().asSequence().all { it in setOf("entity", "name", "icon") }) { "Unknown scene button option" }
+                val id = button.getString("entity")
+                require(button.get("entity") is String && LuxeConfig.entityId(id) && id.substringBefore('.') in setOf("scene", "script", "input_boolean") && entities.add(id)) { "Invalid or duplicate scene button" }
+                for (key in listOf("name", "icon")) if (button.has(key)) require(button.get(key) is String && button.getString(key).let { it.length <= 120 && it.none(Char::isISOControl) }) { "Invalid scene button label" }
+            }
+        }
         if (s.has("hotspots")) {
             val spots = s.getJSONArray("hotspots"); require(spots.length() <= 12) { "Use up to 12 scene controls" }
             val entities = mutableSetOf<String>()
@@ -66,8 +77,18 @@ object LuxeScene {
         val sh = sw / ratio
         return Rect((width - sw) / 2, (height - sh) / 2, sw, sh)
     }
+    /** Helpers toggle; scenes/scripts activate. Scene timestamps never imply an active preset. */
+    fun buttonService(id: String): String = when (id.substringBefore('.')) {
+        "scene" -> "scene.turn_on"
+        "script" -> "script.turn_on"
+        "input_boolean" -> "input_boolean.toggle"
+        else -> error("Unsupported scene button")
+    }
+    fun buttonAvailable(id: String, state: EntityState?): Boolean = state != null && state.state != "unavailable" &&
+        (state.state != "unknown" || id.startsWith("scene."))
+
     fun sidebarTiles(tiles: List<JSONObject>, scene: JSONObject): List<JSONObject> {
-        val placed = LuxeConfig.objects(scene.optJSONArray("hotspots")).map { it.getString("entity") }.toSet()
+        val placed = (LuxeConfig.objects(scene.optJSONArray("hotspots")) + LuxeConfig.objects(scene.optJSONArray("buttons"))).map { it.getString("entity") }.toSet()
         return tiles.filterNot { it.getString("entity") in placed }
     }
 }

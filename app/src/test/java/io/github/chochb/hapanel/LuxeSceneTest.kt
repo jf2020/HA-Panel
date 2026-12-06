@@ -88,4 +88,29 @@ class LuxeSceneTest {
         for (value in listOf("unknown", "unavailable", "NaN", "Infinity"))
             assertEquals("—", LuxeReading.environment(EntityState(value, attrs), java.util.Locale.ENGLISH))
     }
+    @Test fun sceneButtonsSubscribeAndActivateWithoutTreatingTimestampsAsOnState() {
+        val buttons = JSONArray().put(JSONObject().put("entity", "input_boolean.mood"))
+            .put(JSONObject().put("entity", "scene.relax")).put(JSONObject().put("entity", "script.room_off"))
+        val s = scene().put("buttons", buttons)
+        val config = LuxeConfig.parse(JSONObject().put("rooms", JSONObject().put("room", JSONObject().put("scene", s))))
+        assertTrue(config.entities().containsAll(setOf("input_boolean.mood", "scene.relax", "script.room_off")))
+        assertEquals("input_boolean.toggle", LuxeScene.buttonService("input_boolean.mood"))
+        assertEquals("scene.turn_on", LuxeScene.buttonService("scene.relax"))
+        assertEquals("script.turn_on", LuxeScene.buttonService("script.room_off"))
+        assertTrue(LuxeScene.buttonAvailable("scene.relax", EntityState("unknown", JSONObject()))) // never activated yet
+        assertFalse(LuxeScene.buttonAvailable("input_boolean.mood", EntityState("unknown", JSONObject())))
+        assertFalse(LuxeScene.buttonAvailable("script.room_off", EntityState("unavailable", JSONObject())))
+        assertFalse(LuxeScene.buttonAvailable("scene.relax", null))
+        assertEquals(0, LuxeScene.sidebarTiles(LuxeConfig.objects(buttons), s).size)
+    }
+    @Test fun sceneButtonsRejectArbitraryActionsDuplicatesAndOversizedLists() {
+        val good = JSONObject().put("entity", "scene.relax")
+        for (bad in listOf(JSONObject().put("entity", "lock.front"), JSONObject().put("entity", "scene.relax").put("service", "homeassistant.turn_off"),
+            JSONObject().put("entity", "script.off").put("name", true))) {
+            assertThrows(Exception::class.java) { LuxeScene.validate(scene().put("buttons", JSONArray().put(bad))) }
+        }
+        assertThrows(Exception::class.java) { LuxeScene.validate(scene().put("buttons", JSONArray().put(good).put(good))) }
+        assertThrows(Exception::class.java) { LuxeScene.validate(scene().put("buttons", JSONArray(List(5) { JSONObject().put("entity", "scene.preset$it") }))) }
+    }
+
 }

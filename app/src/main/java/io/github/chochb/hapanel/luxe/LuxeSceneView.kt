@@ -2,6 +2,8 @@ package io.github.chochb.hapanel
 
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
 import android.view.Gravity
 import android.view.View
 import android.graphics.Color
@@ -13,6 +15,19 @@ class LuxeSceneView(private val p: Panel, private val scene: JSONObject) : Frame
     private val base = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
     private val layers = LuxeConfig.objects(scene.optJSONArray("overlays")).map { it to ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY } }
     private val spots = LuxeConfig.objects(scene.optJSONArray("hotspots")).map { it to control(it) }
+    private val buttons = LuxeConfig.objects(scene.optJSONArray("buttons"))
+    private val buttonStrip = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        isFillViewport = true
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            buttons.forEach { button ->
+                addView(LuxeSceneButton(p, button), LinearLayout.LayoutParams(context.dpi(124), context.dpi(48)).apply {
+                    leftMargin = context.dpi(4); rightMargin = context.dpi(4)
+                })
+            }
+        }, LayoutParams(WRAP, MATCH))
+    }
     init {
         base.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         addView(base, LayoutParams(MATCH, MATCH))
@@ -28,6 +43,7 @@ class LuxeSceneView(private val p: Panel, private val scene: JSONObject) : Frame
             p.bind(layer.getString("entity")) { image.alpha = LuxeScene.alpha(layer, p.state(layer.getString("entity"))) }
         }
         spots.forEach { (_, target) -> addView(target, LayoutParams(context.dpi(48), context.dpi(48))) }
+        if (buttons.isNotEmpty()) addView(buttonStrip, LayoutParams(1, context.dpi(48)))
         scene.getJSONObject("images").let { images -> LuxeScene.phases.forEach { Images.prefetch(images.getString(it), context.dpi(900)) } }
     }
     private fun control(spot: JSONObject): View {
@@ -73,6 +89,13 @@ class LuxeSceneView(private val p: Panel, private val scene: JSONObject) : Frame
                 (sh * layer.optDouble("height", 1.0)).roundToInt().coerceAtLeast(1)).apply {
                 leftMargin = (left + sw * layer.optDouble("x", 0.0)).roundToInt()
                 topMargin = (top + sh * layer.optDouble("y", 0.0)).roundToInt()
+            }
+        }
+        if (buttons.isNotEmpty()) {
+            val bw = minOf((sw - context.dpi(16)).roundToInt().coerceAtLeast(1), context.dpi(buttons.size * 132))
+            buttonStrip.layoutParams = LayoutParams(bw, context.dpi(48)).apply {
+                leftMargin = (left + (sw - bw) / 2).roundToInt()
+                topMargin = (top + sh - context.dpi(56)).roundToInt().coerceAtLeast(0)
             }
         }
         val size = context.dpi(48)
